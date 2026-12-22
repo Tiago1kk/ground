@@ -324,5 +324,51 @@ document.addEventListener('input',e=>{if(e.target.name!=='telefone')return;
 render();
 if(me())popup();
 </script>
+<script>
+let storageFail=false;
+try{localStorage.setItem(KEY+'.t','1');localStorage.removeItem(KEY+'.t')}catch(e){storageFail=true}
+const readCart=()=>({...(me()?.cart||{})});
+
+/* salva o carrinho junto e avisa se o navegador não gravar */
+save=()=>{
+  const u=me();if(u)u.cart={...cart};
+  try{localStorage.setItem(KEY,JSON.stringify(db));localStorage.setItem(KEY+'.s',session||'')}
+  catch(e){storageFail=true}
+};
+const renderOld=render;
+render=()=>{renderOld();if(storageFail)$('#app').insertAdjacentHTML('afterbegin',
+  '<div class="alert">⚠️ Este navegador não está salvando os dados. Abra o arquivo no Chrome, Edge ou Firefox.</div>')};
+const enterOld=enter;
+enter=u=>{const c={...(u.cart||{})};enterOld(u);cart=c;save();render()};
+['add','rem'].forEach(n=>{const old=actions[n];actions[n]=id=>{old(id);save()}});
+
+/* outra aba salvou: recarrega para não apagar o que ela gravou */
+addEventListener('storage',e=>{
+  if(e.key!==KEY||!e.newValue)return;
+  db=JSON.parse(e.newValue);cart=readCart();
+  if(!me()||(!$('#modal').innerHTML&&!document.activeElement.closest('form')))render();
+});
+
+/* dado inválido: marca o campo e avisa que nada foi salvo */
+validPerson=(p,id)=>{
+  const el=$('#modal form')||$('form[data-form="profile"],form[data-form="register"]');
+  const fail=(campo,msg)=>{const i=el.elements[campo];i.classList.add('miss');i.focus();toast(msg+' Nada foi salvo.',true);return false};
+  el.querySelectorAll('.miss').forEach(i=>i.classList.remove('miss'));
+  if(db.users.some(u=>u.email===p.email&&u.id!==id))return fail('email','Esse e-mail já está cadastrado.');
+  if(!filled(p,'email'))return fail('email','E-mail inválido.');
+  if(p.telefone&&!filled(p,'telefone'))return fail('telefone','Telefone precisa de DDD + número.');
+  if(p.nascimento&&!filled(p,'nascimento'))return fail('nascimento','Data de nascimento inválida.');
+  return true;
+};
+
+/* "Enviar teste" agora salva o que está digitado antes de enviar */
+actions.test=()=>{
+  const el=$('form[data-form="hook"]');if(!el.reportValidity())return;
+  forms.hook(Object.fromEntries(new FormData(el)),el);
+  hook('teste',{mensagem:'Olá, n8n!',por:me().email},true);
+};
+
+cart=readCart();render();
+</script>
 </body>
 </html>
