@@ -449,11 +449,19 @@
         const missing = u => FIELDS.filter(([k]) => !filled(u, k)).map(f => f[1]);
         const done = u => FIELDS.length - missing(u).length;
         const brandMark = () => db.cfg.logo ? `<img src="${esc(db.cfg.logo)}" class="logo-img" alt="Logo">` : '🛒 ';
-        function readImgFile(file, maxPx, cb) {
+        function roundImg(img, size) {
+            const cv = document.createElement('canvas'), ctx = cv.getContext('2d'), m = Math.min(img.width, img.height);
+            cv.width = cv.height = size;
+            ctx.beginPath(); ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2); ctx.clip();
+            ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, size, size);
+            return cv.toDataURL('image/png');
+        }
+        function readImgFile(file, maxPx, cb, round) {
             const r = new FileReader();
             r.onload = () => {
                 const img = new Image();
                 img.onload = () => {
+                    if (round) return cb(roundImg(img, maxPx));
                     const s = Math.min(1, maxPx / Math.max(img.width, img.height)), cv = document.createElement('canvas');
                     cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
                     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
@@ -462,6 +470,18 @@
                 img.src = r.result;
             };
             r.readAsDataURL(file);
+        }
+        let lastFav = '';
+        function setFavicon(url) {
+            const fav = $('#favicon'); if (!fav) return;
+            if (!url) { lastFav = ''; fav.removeAttribute('href'); return }
+            if (url === lastFav) return;
+            lastFav = url;
+            if (url.startsWith('data:image/png')) { fav.href = url; return }
+            const img = new Image(); img.crossOrigin = 'anonymous';
+            img.onload = () => { try { fav.href = roundImg(img, 64) } catch (e) { fav.href = url } };
+            img.onerror = () => { fav.href = url };
+            img.src = url;
         }
         const avatarMsg = u => u?.perfil === 'Vendedor'
             ? 'Você precisa colocar uma foto ou um avatar para que os compradores tenham mais confiança em você!'
@@ -601,7 +621,7 @@
             theme();
             const u = me();
             document.title = db.cfg.nome;
-            const fav = $('#favicon'); if (fav) { if (db.cfg.favicon) fav.href = db.cfg.favicon; else fav.removeAttribute('href') }
+            setFavicon(db.cfg.favicon);
             if (!u) { session = null; $('#app').innerHTML = loginView(); return }
             if (view === 'admin' && !u.admin) view = 'loja';
             const n = Object.values(cart).reduce((a, b) => a + b, 0);
@@ -799,7 +819,7 @@
                     fm.elements[k].value = url;
                     const prev = fm.querySelector('.av-prev');
                     if (k === 'avatar' && prev) { prev.src = url; prev.hidden = false; fm.querySelectorAll('.av-opt').forEach(x => x.classList.remove('on')) }
-                });
+                }, k === 'favicon');
             }
             if (t.dataset.status && me()?.admin) {
                 const o = db.orders.find(x => x.id === +t.dataset.status);
