@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Loja Navy — estudo de webhooks</title>
+    <link id="favicon" rel="icon">
     <style>
         :root {
             --bg: #05060a;
@@ -407,7 +408,7 @@
                     { id: 6, emoji: '🎒', nome: 'Mochila Tech', desc: 'Cabe notebook de 15,6".', preco: 149, estoque: 12 }],
                 orders: [], logs: [],
                 cfg: {
-                    nome: 'Loja Navy', logo: '', banner: 'Compras 100% fictícias, para estudar webhooks.', palette: PALETTES['Preto + Marinho'],
+                    nome: 'Loja Navy', logo: '', favicon: '', banner: 'Compras 100% fictícias, para estudar webhooks.', palette: PALETTES['Preto + Marinho'],
                     url: '', auth: 'none', authName: '', authValue: '', events: { 'usuario.cadastrado': true, 'usuario.login': true, 'perfil.atualizado': true, 'compra.criada': true, 'compra.status': true }
                 }
             }
@@ -588,7 +589,10 @@
             produtos: () => `<button class="btn" data-act="editProduct" data-id="0">+ Novo produto</button><div class="card scroll" style="margin-top:12px"><table><tr><th>Produto</th><th>Preço</th><th>Estoque</th><th></th></tr>${db.products.map(p => `<tr><td>${esc(p.emoji)} ${esc(p.nome)}</td><td>${money(p.preco)}</td><td>${p.estoque}</td><td><button class="btn sm" data-act="editProduct" data-id="${p.id}">Editar</button> <button class="btn sm danger" data-act="delProduct" data-id="${p.id}">Excluir</button></td></tr>`).join('')}</table></div>`,
             usuarios: () => `<button class="btn" data-act="addAdmin">+ Novo Administrador</button><div class="card scroll" style="margin-top:12px"><table><tr><th>Usuário</th><th>Cadastro</th><th>Tipo</th><th></th></tr>${db.users.map(u => `<tr><td>${esc(u.nome || '(sem nome)')}<br><span class="mut">${esc(u.email)}</span></td><td>${done(u)}/${FIELDS.length}<br><span class="mut">${esc(missing(u).join(', '))}</span></td><td>${u.admin ? 'Admin' : 'Membro'}</td><td><button class="btn sm" data-act="editUser" data-id="${u.id}">Editar</button> <button class="btn sm danger" data-act="delUser" data-id="${u.id}">Excluir</button></td></tr>`).join('')}</table></div>`,
             vendas: () => { const v = db.orders.filter(o => o.status !== 'Cancelado'); return `<div class="grid" style="margin-bottom:12px"><div class="card">Faturamento fictício<p class="price">${money(total(v.map(o => ({ preco: o.total, qtd: 1 }))))}</p></div><div class="card">Pedidos válidos<p class="price">${v.length}</p></div><div class="card">Usuários<p class="price">${db.users.length}</p></div></div>${ordersTable(db.orders, true)}` },
-            loja: () => `<div class="stack"><form class="card" data-form="store"><h3>Aparência e textos</h3><label>Nome da loja</label><input name="nome" required value="${esc(db.cfg.nome)}"><label>Logo do site (link ou galeria)</label><input name="logo" type="text" placeholder="https://..." value="${esc(db.cfg.logo || '')}"><input type="file" accept="image/*" data-img-for="logo" style="margin-top:6px"><label>Frase de destaque</label><input name="banner" value="${esc(db.cfg.banner)}">
+            loja: () => `<div class="stack"><form class="card" data-form="store"><h3>Aparência e textos</h3><label>Nome da loja</label><input name="nome" required value="${esc(db.cfg.nome)}">
+  <label>Logo do cabeçalho e login (link ou galeria)</label><input name="logo" type="text" placeholder="https://..." value="${esc(db.cfg.logo || '')}"><input type="file" accept="image/*" data-img-for="logo" style="margin-top:6px">
+  <label>Ícone da aba do navegador / Favicon (link ou galeria)</label><input name="favicon" type="text" placeholder="https://..." value="${esc(db.cfg.favicon || '')}"><input type="file" accept="image/*" data-img-for="favicon" style="margin-top:6px">
+  <label>Frase de destaque</label><input name="banner" value="${esc(db.cfg.banner)}">
   <label>Paleta padrão da loja</label><select name="pal">${Object.keys(PALETTES).map(n => `<option ${String(PALETTES[n]) === String(db.cfg.palette) ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn full">Salvar</button></form>
   <div class="card"><h3>Dados</h3><div class="row"><button class="btn" data-act="export">Exportar JSON</button><button class="btn danger" data-act="reset">Restaurar tudo</button></div></div></div>`
         };
@@ -597,6 +601,7 @@
             theme();
             const u = me();
             document.title = db.cfg.nome;
+            const fav = $('#favicon'); if (fav) { if (db.cfg.favicon) fav.href = db.cfg.favicon; else fav.removeAttribute('href') }
             if (!u) { session = null; $('#app').innerHTML = loginView(); return }
             if (view === 'admin' && !u.admin) view = 'loja';
             const n = Object.values(cart).reduce((a, b) => a + b, 0);
@@ -753,7 +758,7 @@
                 if (u.id === session && !isAdm) return toast('Você não pode tirar o seu próprio acesso de admin.', true);
                 Object.assign(u, p, { admin: isAdm }); if (f.senha) u.senha = f.senha; save(); closeModal(); render(); toast('Usuário salvo.')
             },
-            store: f => { Object.assign(db.cfg, { nome: f.nome.trim(), logo: (f.logo || '').trim(), banner: f.banner, palette: PALETTES[f.pal] }); save(); render(); toast('Loja atualizada.') },
+            store: f => { Object.assign(db.cfg, { nome: f.nome.trim(), logo: (f.logo || '').trim(), favicon: (f.favicon || '').trim(), banner: f.banner, palette: PALETTES[f.pal] }); save(); render(); toast('Loja atualizada.') },
             newAdmin: f => {
                 const email = f.email.trim().toLowerCase();
                 if (!/^\S+@\S+\.\S+$/.test(email)) return toast('E-mail inválido.', true);
@@ -790,7 +795,7 @@
             if (t.name === 'perfil') t.closest('form').querySelector('.outro').hidden = t.value !== 'Outro';
             if (t.dataset.imgFor && t.files?.[0]) {
                 const fm = t.closest('form'), k = t.dataset.imgFor;
-                readImgFile(t.files[0], k === 'logo' ? 240 : 160, url => {
+                readImgFile(t.files[0], k === 'favicon' ? 64 : k === 'logo' ? 240 : 160, url => {
                     fm.elements[k].value = url;
                     const prev = fm.querySelector('.av-prev');
                     if (k === 'avatar' && prev) { prev.src = url; prev.hidden = false; fm.querySelectorAll('.av-opt').forEach(x => x.classList.remove('on')) }
