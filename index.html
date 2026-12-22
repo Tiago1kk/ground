@@ -395,7 +395,7 @@
             { nome: 'Leão', url: mkAv('#ef4444', '#991b1b', '🦁') },
             { nome: 'Robô', url: mkAv('#06b6d4', '#164e63', '🤖') }
         ];
-        const FIELDS = [['nome', 'Nome'], ['email', 'E-mail'], ['telefone', 'Número de telefone'], ['nascimento', 'Data de nascimento'], ['perfil', 'Perfil'], ['avatar', 'Foto ou avatar']];
+        const FIELDS = [['nome', 'Nome'], ['email', 'E-mail'], ['telefone', 'Número de telefone'], ['nascimento', 'Data de nascimento'], ['perfil', 'Perfil']];
         function seed() {
             return {
                 users: ['nero', 'tiago'].map((n, i) => ({ id: i + 1, nome: '', email: n + '@gmail.com', senha: '123456', telefone: '', nascimento: '', perfil: '', outro: '', avatar: '', admin: true, palette: null, cart: {} })),
@@ -440,7 +440,7 @@
         }
         function filled(u, k) {
             const v = String(u[k] || '').trim();
-            if (k === 'telefone') { const n = v.replace(/\D/g, '').length; return n === 10 || n === 11 }
+            if (k === 'telefone') return validTel(v);
             if (k === 'nascimento') return !!v && v <= today() && v >= '1900-01-01';
             if (k === 'perfil') return !!v && (v !== 'Outro' || !!String(u.outro || '').trim());
             if (k === 'email') return /^\S+@\S+\.\S+$/.test(v);
@@ -555,14 +555,13 @@
 
         function alertBox(u) {
             const m = missing(u); if (!m.length) return '';
-            const extra = !filled(u, 'avatar') ? `<div style="margin-top:4px">${esc(avatarMsg(u))}</div>` : '';
-            return `<div class="alert"><b>⚠️ Cadastro incompleto: ${done(u)}/${FIELDS.length} informações</b><div>Falta informar: ${esc(m.join(', '))}. Compras bloqueadas.</div>${extra}
+            return `<div class="alert"><b>⚠️ Cadastro incompleto: ${done(u)}/${FIELDS.length} informações obrigatórias</b><div>Falta informar: ${esc(m.join(', '))}. Compras bloqueadas (foto/avatar é opcional).</div>
   <div class="bar"><i style="width:${Math.round(done(u) * 100 / FIELDS.length)}%"></i></div><button class="btn sm" data-act="go" data-id="perfil">Completar agora</button></div>`;
         }
         function popup() {
-            const u = me(), m = missing(u).filter(x => x !== 'Foto ou avatar'); if (!m.length) return;
-            openModal(`<h3>🔔 Falta completar seu cadastro</h3><p><b>${done(u)}/${FIELDS.length} informações cadastrais</b></p><div class="bar"><i style="width:${Math.round(done(u) * 100 / FIELDS.length)}%"></i></div>
-  ${m.map((x, i) => `<p>❌ Falta informar: <b>${esc(x)}</b></p>`).join('')}
+            const u = me(), m = missing(u); if (!m.length) return;
+            openModal(`<h3>🔔 Falta completar seu cadastro</h3><p><b>${done(u)}/${FIELDS.length} informações obrigatórias</b></p><div class="bar"><i style="width:${Math.round(done(u) * 100 / FIELDS.length)}%"></i></div>
+  ${m.map(x => `<p>❌ Falta informar: <b>${esc(x)}</b></p>`).join('')}
   <div class="row" style="margin-top:16px"><button class="btn ghost" data-act="close">Depois</button><button class="btn" data-act="go" data-id="perfil">Completar agora</button></div>`);
         }
         const openModal = h => { $('#modal').innerHTML = `<div class="overlay"><div class="card" role="dialog" aria-modal="true">${h}</div></div>` };
@@ -753,7 +752,7 @@
         const forms = {
             login: f => { const u = db.users.find(x => x.email === f.email.trim().toLowerCase() && x.senha === f.senha); if (!u) return toast('E-mail ou senha incorretos.', true); enter(u); hook('usuario.login', publicUser(u)) },
             register: f => { const p = readPerson(f); if (!validPerson(p, 0)) return; const u = { id: nextId(db.users), ...p, senha: f.senha, admin: false, palette: null, cart: {}, products: [] }; db.users.push(u); enter(u); toast('Conta criada!'); hook('usuario.cadastrado', { ...publicUser(u), cadastroCompleto: !missing(u).length }) },
-            profile: f => { const u = me(), p = readPerson(f); if (!validPerson(p, u.id)) return; Object.assign(u, p); save(); render(); const m = missing(u); m.length ? (!filled(u, 'avatar') && m.length === 1 ? toast(avatarMsg(u)) : popup()) : toast(`Cadastro completo! ${FIELDS.length}/${FIELDS.length} ✅`); hook('perfil.atualizado', { ...publicUser(u), cadastroCompleto: !m.length }) },
+            profile: f => { const u = me(), p = readPerson(f); if (!validPerson(p, u.id)) return; Object.assign(u, p); save(); render(); const m = missing(u); m.length ? popup() : toast(`Cadastro completo! ${FIELDS.length}/${FIELDS.length} ✅`); if (!m.length && !filled(u, 'avatar')) toast(avatarMsg(u)); hook('perfil.atualizado', { ...publicUser(u), cadastroCompleto: !m.length }) },
             buy: f => {
                 const u = me(); if (missing(u).length) { popup(); return }
                 const items = cartItems(); if (!items.length) return;
