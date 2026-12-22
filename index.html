@@ -356,6 +356,13 @@
         .miss {
             border-color: #ff4d5e !important
         }
+        .logo-img { width: 30px; height: 30px; border-radius: 8px; object-fit: cover; vertical-align: middle; margin-right: 6px }
+        .login .logo .logo-img { width: 42px; height: 42px }
+        .avatar-img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 2px solid var(--line); vertical-align: middle }
+        .av-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 6px 0 10px }
+        .av-opt { border: 2px solid var(--line); border-radius: 12px; padding: 4px; cursor: pointer; background: #0004; display: flex; align-items: center; justify-content: center }
+        .av-opt.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent) }
+        .av-opt img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover }
     </style>
 </head>
 
@@ -377,10 +384,20 @@
             'Grafite + Ouro': ['#0a0a0a', '#161616', '#2e2818', '#b8901f']
         };
         const PERFIS = ['Comprador', 'Vendedor', 'Estudante', 'Outro'];
-        const FIELDS = [['nome', 'Nome'], ['email', 'E-mail'], ['telefone', 'Número de telefone'], ['nascimento', 'Data de nascimento'], ['perfil', 'Perfil']];
+        /* JSON de avatares: troque os links em "url" quando quiser usar suas próprias imagens */
+        const mkAv = (bg1, bg2, emoji) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs><rect width="80" height="80" rx="40" fill="url(#g)"/><text x="40" y="54" text-anchor="middle" font-size="42">${emoji}</text></svg>`);
+        const AVATARS = [
+            { nome: 'Raposa', url: mkAv('#f97316', '#9a3412', '🦊') },
+            { nome: 'Gato', url: mkAv('#eab308', '#854d0e', '🐱') },
+            { nome: 'Panda', url: mkAv('#10b981', '#065f46', '🐼') },
+            { nome: 'Coruja', url: mkAv('#8b5cf6', '#4c1d95', '🦉') },
+            { nome: 'Leão', url: mkAv('#ef4444', '#991b1b', '🦁') },
+            { nome: 'Robô', url: mkAv('#06b6d4', '#164e63', '🤖') }
+        ];
+        const FIELDS = [['nome', 'Nome'], ['email', 'E-mail'], ['telefone', 'Número de telefone'], ['nascimento', 'Data de nascimento'], ['perfil', 'Perfil'], ['avatar', 'Foto ou avatar']];
         function seed() {
             return {
-                users: ['nero', 'tiago'].map((n, i) => ({ id: i + 1, nome: '', email: n + '@gmail.com', senha: '123456', telefone: '', nascimento: '', perfil: '', outro: '', admin: true, palette: null, cart: {} })),
+                users: ['nero', 'tiago'].map((n, i) => ({ id: i + 1, nome: '', email: n + '@gmail.com', senha: '123456', telefone: '', nascimento: '', perfil: '', outro: '', avatar: '', admin: true, palette: null, cart: {} })),
                 products: [
                     { id: 1, emoji: '🎧', nome: 'Fone Bluetooth', desc: 'Som limpo e 20h de bateria.', preco: 129.9, estoque: 15 },
                     { id: 2, emoji: '⌨️', nome: 'Teclado Mecânico', desc: 'Switch azul com iluminação.', preco: 219, estoque: 8 },
@@ -390,7 +407,7 @@
                     { id: 6, emoji: '🎒', nome: 'Mochila Tech', desc: 'Cabe notebook de 15,6".', preco: 149, estoque: 12 }],
                 orders: [], logs: [],
                 cfg: {
-                    nome: 'Loja Navy', banner: 'Compras 100% fictícias, para estudar webhooks.', palette: PALETTES['Preto + Marinho'],
+                    nome: 'Loja Navy', logo: '', banner: 'Compras 100% fictícias, para estudar webhooks.', palette: PALETTES['Preto + Marinho'],
                     url: '', auth: 'none', authName: '', authValue: '', events: { 'usuario.cadastrado': true, 'usuario.login': true, 'perfil.atualizado': true, 'compra.criada': true, 'compra.status': true }
                 }
             }
@@ -430,6 +447,24 @@
         }
         const missing = u => FIELDS.filter(([k]) => !filled(u, k)).map(f => f[1]);
         const done = u => FIELDS.length - missing(u).length;
+        const brandMark = () => db.cfg.logo ? `<img src="${esc(db.cfg.logo)}" class="logo-img" alt="Logo">` : '🛒 ';
+        function readImgFile(file, maxPx, cb) {
+            const r = new FileReader();
+            r.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                    const s = Math.min(1, maxPx / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+                    cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+                    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+                    cb(cv.toDataURL('image/jpeg', 0.82));
+                };
+                img.src = r.result;
+            };
+            r.readAsDataURL(file);
+        }
+        const avatarMsg = u => u?.perfil === 'Vendedor'
+            ? 'Você precisa colocar uma foto ou um avatar para que os compradores tenham mais confiança em você!'
+            : 'Você precisa colocar uma foto ou um avatar para que os vendedores e compradores tenham mais confiança em você!';
         function toast(msg, err) { const d = document.createElement('div'); d.className = 't' + (err ? ' err' : ''); d.textContent = msg; $('#toast').append(d); setTimeout(() => d.remove(), 4500) }
         const publicUser = u => ({ id: u.id, nome: u.nome, email: u.email, telefone: u.telefone, nascimento: u.nascimento, perfil: perfilTxt(u), admin: u.admin });
 
@@ -471,27 +506,42 @@
   <label>E-mail</label><input name="email" type="email" required value="${esc(u.email)}">
   <label>Número de telefone (com DDD)</label><input name="telefone" type="tel" inputmode="numeric" placeholder="(11) 91234-5678" value="${esc(u.telefone)}">
   <label>Data de nascimento</label><input name="nascimento" type="date" min="1900-01-01" max="${today()}" value="${esc(u.nascimento)}">
-  ${perfilFields(u)}`;
+  ${perfilFields(u)}
+  <label>Foto de perfil pessoal ou escolher um avatar</label>
+  <input type="hidden" name="avatar" value="${esc(u.avatar)}">
+  <div class="row" style="margin-bottom:6px">
+    <button type="button" class="btn sm ghost on" data-act="avTab" data-id="av">Escolher um avatar</button>
+    <button type="button" class="btn sm ghost" data-act="avTab" data-id="foto">Foto pessoal</button>
+    <img src="${esc(u.avatar)}" class="avatar-img av-prev" alt="Avatar" ${u.avatar ? '' : 'hidden'}>
+  </div>
+  <div class="av-box-av">
+    <div class="av-grid">${AVATARS.map(a => `<button type="button" class="av-opt ${u.avatar === a.url ? 'on' : ''}" data-act="pickAv" data-id="${esc(a.url)}" title="${esc(a.nome)}"><img src="${esc(a.url)}" alt="${esc(a.nome)}"></button>`).join('')}</div>
+  </div>
+  <div class="av-box-foto" hidden>
+    <input type="file" accept="image/*" data-img-for="avatar">
+    <p class="mut" style="margin-top:4px">Escolha uma foto da sua galeria (se escolher avatar, não precisa de foto).</p>
+  </div>`;
 
         function loginView() {
             return `<div class="login"><div class="card">
-  <div class="logo">🛒 ${esc(db.cfg.nome)}</div><p class="mut center">${esc(db.cfg.banner)}</p>
+  <div class="logo">${brandMark()}${esc(db.cfg.nome)}</div><p class="mut center">${esc(db.cfg.banner)}</p>
   <div class="tabs"><button class="btn ghost ${authTab === 'login' ? 'on' : ''}" data-act="authTab" data-id="login">Entrar</button><button class="btn ghost ${authTab === 'reg' ? 'on' : ''}" data-act="authTab" data-id="reg">Criar conta</button></div>
   ${authTab === 'login' ? `<form data-form="login"><label>E-mail</label><input name="email" type="email" required autocomplete="username">
     <label>Senha</label><input name="senha" type="password" required autocomplete="current-password"><button class="btn full">Entrar</button></form>`
                     : `<form data-form="register">${personFields()}<label>Senha (mínimo 6)</label><input name="senha" type="password" minlength="6" required autocomplete="new-password">
-    <p class="mut" style="margin-top:8px">Só dá para comprar com os 5 dados completos.</p><button class="btn full">Cadastrar</button></form>`}
+    <p class="mut" style="margin-top:8px">Só dá para comprar com os ${FIELDS.length} dados completos.</p><button class="btn full">Cadastrar</button></form>`}
 </div></div>`}
 
         function alertBox(u) {
             const m = missing(u); if (!m.length) return '';
-            return `<div class="alert"><b>⚠️ Cadastro incompleto: ${done(u)}/5 informações</b><div>Falta informar: ${esc(m.join(', '))}. Compras bloqueadas.</div>
-  <div class="bar"><i style="width:${done(u) * 20}%"></i></div><button class="btn sm" data-act="go" data-id="perfil">Completar agora</button></div>`;
+            const extra = !filled(u, 'avatar') ? `<div style="margin-top:4px">${esc(avatarMsg(u))}</div>` : '';
+            return `<div class="alert"><b>⚠️ Cadastro incompleto: ${done(u)}/${FIELDS.length} informações</b><div>Falta informar: ${esc(m.join(', '))}. Compras bloqueadas.</div>${extra}
+  <div class="bar"><i style="width:${Math.round(done(u) * 100 / FIELDS.length)}%"></i></div><button class="btn sm" data-act="go" data-id="perfil">Completar agora</button></div>`;
         }
         function popup() {
-            const u = me(), m = missing(u); if (!m.length) return;
-            openModal(`<h3>🔔 Falta completar seu cadastro</h3><p><b>${done(u)}/5 informações cadastrais</b></p><div class="bar"><i style="width:${done(u) * 20}%"></i></div>
-  ${m.map((x, i) => `<p>❌ Falta informar: <b>${esc(x)}</b> (${done(u) + i + 1}/5)</p>`).join('')}
+            const u = me(), m = missing(u).filter(x => x !== 'Foto ou avatar'); if (!m.length) return;
+            openModal(`<h3>🔔 Falta completar seu cadastro</h3><p><b>${done(u)}/${FIELDS.length} informações cadastrais</b></p><div class="bar"><i style="width:${Math.round(done(u) * 100 / FIELDS.length)}%"></i></div>
+  ${m.map((x, i) => `<p>❌ Falta informar: <b>${esc(x)}</b></p>`).join('')}
   <div class="row" style="margin-top:16px"><button class="btn ghost" data-act="close">Depois</button><button class="btn" data-act="go" data-id="perfil">Completar agora</button></div>`);
         }
         const openModal = h => { $('#modal').innerHTML = `<div class="overlay"><div class="card" role="dialog" aria-modal="true">${h}</div></div>` };
@@ -505,7 +555,7 @@
                     `<p class="price">Total: ${money(total(items))}</p><form data-form="buy"><label>Pagamento (fictício)</label><select name="pag"><option>Pix</option><option>Cartão</option><option>Boleto</option></select><button class="btn full">Finalizar compra</button></form>` : '<p>Seu carrinho está vazio.</p>'}</div>`
             },
             pedidos: () => `<h2>Meus pedidos</h2>${ordersTable(db.orders.filter(o => o.userId === session), false)}`,
-            perfil: () => { const u = me(); return `<h2>Meu cadastro (${done(u)}/5)</h2><form class="card" data-form="profile">${personFields(u)}<button class="btn full">Salvar cadastro</button></form>` },
+            perfil: () => { const u = me(); return `<h2>Meu cadastro (${done(u)}/${FIELDS.length})</h2><form class="card" data-form="profile">${personFields(u)}<button class="btn full">Salvar cadastro</button></form>` },
             config: () => {
                 const u = me(), p = u.palette || db.cfg.palette; return `<h2>Configurações</h2><div class="stack">
   <div class="card"><h3>Paleta de cores</h3>${missing(u).length ? '<p class="mut">A paleta escolhida volta a aparecer quando o cadastro estiver completo (enquanto isso, fica vermelho).</p>' : ''}
@@ -536,9 +586,9 @@
   ${db.logs.map(l => `<details style="margin-top:8px"><summary>${esc(l.hora)} · ${esc(l.evento)} · <b>${esc(l.status)}</b></summary><pre>${esc(JSON.stringify(l.payload, null, 2))}</pre><p class="mut">Resposta:</p><pre>${esc(l.resposta)}</pre></details>`).join('') || '<p class="mut">Nada enviado ainda.</p>'}</div></div>`
             },
             produtos: () => `<button class="btn" data-act="editProduct" data-id="0">+ Novo produto</button><div class="card scroll" style="margin-top:12px"><table><tr><th>Produto</th><th>Preço</th><th>Estoque</th><th></th></tr>${db.products.map(p => `<tr><td>${esc(p.emoji)} ${esc(p.nome)}</td><td>${money(p.preco)}</td><td>${p.estoque}</td><td><button class="btn sm" data-act="editProduct" data-id="${p.id}">Editar</button> <button class="btn sm danger" data-act="delProduct" data-id="${p.id}">Excluir</button></td></tr>`).join('')}</table></div>`,
-            usuarios: () => `<button class="btn" data-act="addAdmin">+ Novo Administrador</button><div class="card scroll" style="margin-top:12px"><table><tr><th>Usuário</th><th>Cadastro</th><th>Tipo</th><th></th></tr>${db.users.map(u => `<tr><td>${esc(u.nome || '(sem nome)')}<br><span class="mut">${esc(u.email)}</span></td><td>${done(u)}/5<br><span class="mut">${esc(missing(u).join(', '))}</span></td><td>${u.admin ? 'Admin' : 'Membro'}</td><td><button class="btn sm" data-act="editUser" data-id="${u.id}">Editar</button> <button class="btn sm danger" data-act="delUser" data-id="${u.id}">Excluir</button></td></tr>`).join('')}</table></div>`,
+            usuarios: () => `<button class="btn" data-act="addAdmin">+ Novo Administrador</button><div class="card scroll" style="margin-top:12px"><table><tr><th>Usuário</th><th>Cadastro</th><th>Tipo</th><th></th></tr>${db.users.map(u => `<tr><td>${esc(u.nome || '(sem nome)')}<br><span class="mut">${esc(u.email)}</span></td><td>${done(u)}/${FIELDS.length}<br><span class="mut">${esc(missing(u).join(', '))}</span></td><td>${u.admin ? 'Admin' : 'Membro'}</td><td><button class="btn sm" data-act="editUser" data-id="${u.id}">Editar</button> <button class="btn sm danger" data-act="delUser" data-id="${u.id}">Excluir</button></td></tr>`).join('')}</table></div>`,
             vendas: () => { const v = db.orders.filter(o => o.status !== 'Cancelado'); return `<div class="grid" style="margin-bottom:12px"><div class="card">Faturamento fictício<p class="price">${money(total(v.map(o => ({ preco: o.total, qtd: 1 }))))}</p></div><div class="card">Pedidos válidos<p class="price">${v.length}</p></div><div class="card">Usuários<p class="price">${db.users.length}</p></div></div>${ordersTable(db.orders, true)}` },
-            loja: () => `<div class="stack"><form class="card" data-form="store"><h3>Aparência e textos</h3><label>Nome da loja</label><input name="nome" required value="${esc(db.cfg.nome)}"><label>Frase de destaque</label><input name="banner" value="${esc(db.cfg.banner)}">
+            loja: () => `<div class="stack"><form class="card" data-form="store"><h3>Aparência e textos</h3><label>Nome da loja</label><input name="nome" required value="${esc(db.cfg.nome)}"><label>Logo do site (link ou galeria)</label><input name="logo" type="text" placeholder="https://..." value="${esc(db.cfg.logo || '')}"><input type="file" accept="image/*" data-img-for="logo" style="margin-top:6px"><label>Frase de destaque</label><input name="banner" value="${esc(db.cfg.banner)}">
   <label>Paleta padrão da loja</label><select name="pal">${Object.keys(PALETTES).map(n => `<option ${String(PALETTES[n]) === String(db.cfg.palette) ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn full">Salvar</button></form>
   <div class="card"><h3>Dados</h3><div class="row"><button class="btn" data-act="export">Exportar JSON</button><button class="btn danger" data-act="reset">Restaurar tudo</button></div></div></div>`
         };
@@ -551,14 +601,14 @@
             if (view === 'admin' && !u.admin) view = 'loja';
             const n = Object.values(cart).reduce((a, b) => a + b, 0);
             const nav = [['loja', 'Loja'], ['carrinho', `Carrinho (${n})`], ['pedidos', 'Pedidos'], ['perfil', 'Cadastro'], ['config', 'Configurações'], ...(u.perfil === 'Vendedor' && !u.admin ? [['meusProdutos', '📦 Meus Produtos']] : []), ...(u.admin ? [['admin', '⚙️ Administração']] : [])];
-            $('#app').innerHTML = `<header><b>🛒 ${esc(db.cfg.nome)}</b>${nav.map(([k, t]) => `<button class="btn sm ghost ${view === k ? 'on' : ''}" data-act="go" data-id="${k}">${t}</button>`).join('')}<button class="btn sm danger" data-act="logout">Sair</button></header>
+            $('#app').innerHTML = `<header><b>${brandMark()}${esc(db.cfg.nome)}</b>${nav.map(([k, t]) => `<button class="btn sm ghost ${view === k ? 'on' : ''}" data-act="go" data-id="${k}">${t}</button>`).join('')}${u.avatar ? `<img src="${esc(u.avatar)}" class="avatar-img" alt="Avatar">` : ''}<button class="btn sm danger" data-act="logout">Sair</button></header>
   <main>${storageFail ? '<div class="alert">⚠️ Este navegador não está salvando os dados. Abra o arquivo no Chrome, Edge ou Firefox.</div>' : ''}${alertBox(u)}${view === 'loja' ? `<p class="mut">${esc(db.cfg.banner)}</p>` : ''}${views[view]()}</main>`;
         }
 
         /* ========== AÇÕES ========== */
         const cartItems = () => Object.entries(cart).map(([id, qtd]) => { const p = db.products.find(x => x.id === +id); return p && { ...p, qtd } }).filter(Boolean);
         const total = items => Math.round(items.reduce((s, i) => s + i.preco * i.qtd, 0) * 100) / 100;
-        function enter(u) { session = u.id; view = 'loja'; cart = { ...(u.cart || {}) }; save(); render(); popup() }
+        function enter(u) { session = u.id; view = 'loja'; cart = { ...(u.cart || {}) }; save(); render(); if (!filled(u, 'avatar')) toast(avatarMsg(u)); popup() }
 
         const actions = {
             authTab: id => { authTab = id; render() },
@@ -566,6 +616,18 @@
             adm: id => { adm = id; render() },
             close: closeModal,
             logout: () => { session = null; cart = {}; authTab = 'login'; closeModal(); save(); render() },
+            avTab: (id, b) => {
+                const fm = b.closest('form');
+                fm.querySelector('.av-box-av').hidden = id !== 'av';
+                fm.querySelector('.av-box-foto').hidden = id !== 'foto';
+                fm.querySelectorAll('[data-act="avTab"]').forEach(x => x.classList.toggle('on', x.dataset.id === id));
+            },
+            pickAv: (url, b) => {
+                const fm = b.closest('form'), prev = fm.querySelector('.av-prev');
+                fm.elements.avatar.value = url;
+                fm.querySelectorAll('.av-opt').forEach(x => x.classList.toggle('on', x.dataset.id === url));
+                if (prev) { prev.src = url; prev.hidden = false }
+            },
             add: id => { const p = db.products.find(x => x.id === +id); if (!p) return; if ((cart[id] || 0) >= p.estoque) return toast('Sem mais estoque.', true); cart[id] = (cart[id] || 0) + 1; save(); render(); toast(p.nome + ' no carrinho') },
             rem: id => { if (--cart[id] < 1) delete cart[id]; save(); render() },
             palette: n => { me().palette = PALETTES[n]; save(); render() },
@@ -650,7 +712,7 @@
         };
 
         function readPerson(f) {
-            return { nome: f.nome.trim(), email: f.email.trim().toLowerCase(), telefone: f.telefone.trim(), nascimento: f.nascimento, perfil: f.perfil, outro: f.perfil === 'Outro' ? f.outro.trim() : '' };
+            return { nome: f.nome.trim(), email: f.email.trim().toLowerCase(), telefone: f.telefone.trim(), nascimento: f.nascimento, perfil: f.perfil, outro: f.perfil === 'Outro' ? f.outro.trim() : '', avatar: (f.avatar || '').trim() };
         }
         function validPerson(p, id) {
             const el = $('#modal form') || $('form[data-form="profile"],form[data-form="register"]');
@@ -666,7 +728,7 @@
         const forms = {
             login: f => { const u = db.users.find(x => x.email === f.email.trim().toLowerCase() && x.senha === f.senha); if (!u) return toast('E-mail ou senha incorretos.', true); enter(u); hook('usuario.login', publicUser(u)) },
             register: f => { const p = readPerson(f); if (!validPerson(p, 0)) return; const u = { id: nextId(db.users), ...p, senha: f.senha, admin: false, palette: null, cart: {}, products: [] }; db.users.push(u); enter(u); toast('Conta criada!'); hook('usuario.cadastrado', { ...publicUser(u), cadastroCompleto: !missing(u).length }) },
-            profile: f => { const u = me(), p = readPerson(f); if (!validPerson(p, u.id)) return; Object.assign(u, p); save(); render(); const m = missing(u); m.length ? popup() : toast('Cadastro completo! 5/5 ✅'); hook('perfil.atualizado', { ...publicUser(u), cadastroCompleto: !m.length }) },
+            profile: f => { const u = me(), p = readPerson(f); if (!validPerson(p, u.id)) return; Object.assign(u, p); save(); render(); const m = missing(u); m.length ? (!filled(u, 'avatar') && m.length === 1 ? toast(avatarMsg(u)) : popup()) : toast(`Cadastro completo! ${FIELDS.length}/${FIELDS.length} ✅`); hook('perfil.atualizado', { ...publicUser(u), cadastroCompleto: !m.length }) },
             buy: f => {
                 const u = me(); if (missing(u).length) { popup(); return }
                 const items = cartItems(); if (!items.length) return;
@@ -691,12 +753,12 @@
                 if (u.id === session && !isAdm) return toast('Você não pode tirar o seu próprio acesso de admin.', true);
                 Object.assign(u, p, { admin: isAdm }); if (f.senha) u.senha = f.senha; save(); closeModal(); render(); toast('Usuário salvo.')
             },
-            store: f => { Object.assign(db.cfg, { nome: f.nome.trim(), banner: f.banner, palette: PALETTES[f.pal] }); save(); render(); toast('Loja atualizada.') },
+            store: f => { Object.assign(db.cfg, { nome: f.nome.trim(), logo: (f.logo || '').trim(), banner: f.banner, palette: PALETTES[f.pal] }); save(); render(); toast('Loja atualizada.') },
             newAdmin: f => {
                 const email = f.email.trim().toLowerCase();
                 if (!/^\S+@\S+\.\S+$/.test(email)) return toast('E-mail inválido.', true);
                 if (db.users.some(u => u.email === email)) return toast('Esse e-mail já está cadastrado.', true);
-                const u = { id: nextId(db.users), nome: '', email, senha: f.senha, telefone: '', nascimento: '', perfil: '', outro: '', admin: true, palette: null, cart: {} };
+                const u = { id: nextId(db.users), nome: '', email, senha: f.senha, telefone: '', nascimento: '', perfil: '', outro: '', avatar: '', admin: true, palette: null, cart: {} };
                 db.users.push(u); save(); closeModal(); render(); toast('Administrador adicionado!')
             },
             testMsg: f => { closeModal(); hook('teste', { mensagem: f.mensagem, por: me().email }, true) },
@@ -721,11 +783,19 @@
         /* ações e formulários que só admin pode usar */
         const ADMIN_ONLY = ['test', 'testMsg', 'testBuy', 'addAdmin', 'newAdmin', 'clearLogs', 'delOrder', 'delProduct', 'delUser', 'editProduct', 'editUser', 'export', 'reset', 'adm', 'hook', 'product', 'user', 'store'];
 
-        document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act; if (ADMIN_ONLY.includes(a) && !me()?.admin) return; actions[a]?.(b.dataset.id) });
+        document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act; if (ADMIN_ONLY.includes(a) && !me()?.admin) return; actions[a]?.(b.dataset.id, b) });
         document.addEventListener('submit', e => { e.preventDefault(); const el = e.target, a = el.dataset.form; if (ADMIN_ONLY.includes(a) && !me()?.admin) return; forms[a]?.(Object.fromEntries(new FormData(el)), el) });
         document.addEventListener('change', e => {
             const t = e.target;
             if (t.name === 'perfil') t.closest('form').querySelector('.outro').hidden = t.value !== 'Outro';
+            if (t.dataset.imgFor && t.files?.[0]) {
+                const fm = t.closest('form'), k = t.dataset.imgFor;
+                readImgFile(t.files[0], k === 'logo' ? 240 : 160, url => {
+                    fm.elements[k].value = url;
+                    const prev = fm.querySelector('.av-prev');
+                    if (k === 'avatar' && prev) { prev.src = url; prev.hidden = false; fm.querySelectorAll('.av-opt').forEach(x => x.classList.remove('on')) }
+                });
+            }
             if (t.dataset.status && me()?.admin) {
                 const o = db.orders.find(x => x.id === +t.dataset.status);
                 if (o.status === 'Cancelado') { render(); return toast('Pedido cancelado não pode ser reaberto.', true) }
