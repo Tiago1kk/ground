@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loja Navy — estudo de webhooks</title>
+<style>
+:root{--bg:#05060a;--card:#0d1220;--navy:#0b1f4d;--accent:#3b6fe0;--text:#eef2ff;--mut:#97a3c4;--line:#ffffff1a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;line-height:1.45}
+#fx{position:fixed;inset:0;z-index:-1;width:100%;height:100%;background:radial-gradient(circle at 15% 20%,var(--navy),transparent 55%),radial-gradient(circle at 85% 85%,var(--navy),transparent 50%),var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;background:#00000055;border:1px solid var(--line);border-radius:10px;padding:11px 12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
+input[type=checkbox]{width:auto}input[type=color]{height:44px;padding:4px;cursor:pointer}
+select option{background:var(--card)}
+label{display:block;font-size:.82rem;color:var(--mut);margin:10px 0 4px}
+.btn{background:linear-gradient(135deg,var(--accent),var(--navy));border:1px solid var(--line);border-radius:10px;padding:10px 16px;cursor:pointer;font-weight:600}
+.btn:hover{filter:brightness(1.18)}.btn.ghost{background:transparent}.btn.danger{background:#8d1322}.btn.sm{padding:6px 10px;font-size:.82rem}
+.full{width:100%;margin-top:16px}
+.card{background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);border-radius:16px;padding:20px;backdrop-filter:blur(10px)}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login .card{width:100%;max-width:420px;box-shadow:0 30px 80px #000a,0 0 60px color-mix(in srgb,var(--accent) 25%,transparent);animation:up .5s ease}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+.logo{font-size:1.5rem;font-weight:800;text-align:center}
+.center{text-align:center}.mut{color:var(--mut);font-size:.87rem}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.tabs button{flex:1;white-space:nowrap}
+.on{background:var(--accent)!important;color:#fff}
+header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 18px;background:#000000aa;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;backdrop-filter:blur(10px)}
+header b{margin-right:auto;font-size:1.15rem}
+main{max-width:1050px;margin:0 auto;padding:20px}
+h2{margin:6px 0 14px}h3{margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+.emoji{font-size:3rem;text-align:center;padding:14px;background:var(--navy);border-radius:12px;margin-bottom:10px}
+.price{font-size:1.25rem;font-weight:800;margin:8px 0}
+.stack>*+*{margin-top:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.87rem}
+th,td{padding:9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+pre{background:#000a;border-radius:10px;padding:12px;overflow:auto;font-size:.78rem;max-height:260px;white-space:pre-wrap;word-break:break-word}
+.bar{height:9px;background:#0008;border-radius:9px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--accent)}
+.overlay{position:fixed;inset:0;background:#000b;display:grid;place-items:center;padding:16px;z-index:20}
+.overlay .card{width:100%;max-width:460px;max-height:90vh;overflow:auto;background:var(--card)}
+#toast{position:fixed;right:14px;bottom:14px;z-index:30;display:flex;flex-direction:column;gap:8px;max-width:320px}
+.t{background:var(--navy);border-left:4px solid var(--accent);border-radius:8px;padding:11px 14px;box-shadow:0 8px 24px #000a;animation:up .3s}
+.t.err{background:#5a0d16;border-color:#ff4d5e}
+/* cadastro incompleto: o site fica vermelho */
+body.incomplete{--bg:#140204;--card:#26080c;--navy:#5c0b14;--accent:#e5293e;--line:#ff5c6c55}
+.alert{background:#8d1322;border:1px solid #ff6b78;border-radius:12px;padding:14px;margin-bottom:16px}
+.miss{border-color:#ff4d5e!important}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+<script>
+'use strict';
+/* ========== DADOS (salvos no navegador) ========== */
+const KEY='lojaNavy.v1';
+const PALETTES={
+  'Preto + Marinho':['#05060a','#0d1220','#0b1f4d','#3b6fe0'],
+  'Meia-noite':['#000000','#0a0f1f','#111b52','#6c7bff'],
+  'Oceano':['#02090d','#08161f','#07354a','#129cc0'],
+  'Esmeralda':['#030806','#0a1712','#0c3b2a','#18a873'],
+  'Roxo':['#08040e','#150d22','#2c1257','#8b5cf6'],
+  'Grafite + Ouro':['#0a0a0a','#161616','#2e2818','#b8901f']
+};
+const PERFIS=['Comprador','Vendedor','Estudante','Outro'];
+const FIELDS=[['nome','Nome'],['email','E-mail'],['telefone','Número de telefone'],['nascimento','Data de nascimento'],['perfil','Perfil']];
+function seed(){return{
+  users:['nero','tiago'].map((n,i)=>({id:i+1,nome:'',email:n+'@gmail.com',senha:'123456',telefone:'',nascimento:'',perfil:'',outro:'',admin:true,palette:null})),
+  products:[
+    {id:1,emoji:'🎧',nome:'Fone Bluetooth',desc:'Som limpo e 20h de bateria.',preco:129.9,estoque:15},
+    {id:2,emoji:'⌨️',nome:'Teclado Mecânico',desc:'Switch azul com iluminação.',preco:219,estoque:8},
+    {id:3,emoji:'🖱️',nome:'Mouse Gamer',desc:'7200 DPI e 6 botões.',preco:89.5,estoque:20},
+    {id:4,emoji:'📘',nome:'E-book de Webhooks',desc:'Do zero às automações (fictício).',preco:39.9,estoque:999},
+    {id:5,emoji:'⌚',nome:'Smartwatch',desc:'Notificações no pulso.',preco:299,estoque:5},
+    {id:6,emoji:'🎒',nome:'Mochila Tech',desc:'Cabe notebook de 15,6".',preco:149,estoque:12}],
+  orders:[],logs:[],
+  cfg:{nome:'Loja Navy',banner:'Compras 100% fictícias, para estudar webhooks.',palette:PALETTES['Preto + Marinho'],
+    url:'',auth:'none',authName:'',authValue:'',events:{'usuario.cadastrado':true,'usuario.login':true,'perfil.atualizado':true,'compra.criada':true,'compra.status':true}}
+}}
+let db,session=null,view='loja',adm='webhook',cart={},popupShown=false;
+try{db=JSON.parse(localStorage.getItem(KEY));session=+localStorage.getItem(KEY+'.s')||null}catch(e){}
+if(!db||!db.users)db=seed();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db));localStorage.setItem(KEY+'.s',session||'')}catch(e){}}
+
+/* ========== UTILIDADES ========== */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const me=()=>db.users.find(u=>u.id===session);
+const nextId=a=>a.reduce((m,x)=>Math.max(m,x.id),0)+1;
+const perfilTxt=u=>u.perfil==='Outro'?u.outro:u.perfil;
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function filled(u,k){
+  const v=String(u[k]||'').trim();
+  if(k==='telefone'){const n=v.replace(/\D/g,'').length;return n===10||n===11}
+  if(k==='nascimento')return !!v&&v<=today()&&v>='1900-01-01';
+  if(k==='perfil')return !!v&&(v!=='Outro'||!!String(u.outro||'').trim());
+  if(k==='email')return /^\S+@\S+\.\S+$/.test(v);
+  return !!v;
+}
+const missing=u=>FIELDS.filter(([k])=>!filled(u,k)).map(f=>f[1]);
+const done=u=>FIELDS.length-missing(u).length;
+function toast(msg,err){const d=document.createElement('div');d.className='t'+(err?' err':'');d.textContent=msg;$('#toast').append(d);setTimeout(()=>d.remove(),4500)}
+const publicUser=u=>({id:u.id,nome:u.nome,email:u.email,telefone:u.telefone,nascimento:u.nascimento,perfil:perfilTxt(u),admin:u.admin});
+
+/* ========== WEBHOOK ========== */
+async function hook(evento,dados,force){
+  const c=db.cfg;
+  if(!c.url||(!force&&!c.events[evento])){if(force)toast('Salve a URL do webhook primeiro.',true);return}
+  const payload={evento,enviadoEm:new Date().toISOString(),loja:c.nome,dados};
+  const headers={'Content-Type':'application/json'};
+  const log={hora:new Date().toLocaleString('pt-BR'),evento,payload,status:'enviando...',resposta:''};
+  db.logs.unshift(log);db.logs=db.logs.slice(0,30);
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),10000);
+  try{
+    if(c.auth==='basic')headers.Authorization='Basic '+btoa(String.fromCharCode(...new TextEncoder().encode(c.authName+':'+c.authValue)));
+    if(c.auth==='header'&&c.authName)headers[c.authName]=c.authValue;
+    const r=await fetch(c.url,{method:'POST',headers,body:JSON.stringify(payload),signal:ctl.signal});
+    log.status=r.status+(r.ok?' OK':' ERRO');log.resposta=(await r.text()).slice(0,1000);
+  }catch(e){log.status='FALHOU';log.resposta=e.message+' — confira a URL, se o n8n está escutando/ativo e o CORS.'}
+  clearTimeout(timer);save();
+  if(force||me()?.admin)toast('Webhook '+evento+': '+log.status,!log.status.endsWith('OK'));
+  if(view==='admin'&&adm==='webhook'&&!$('#modal').innerHTML&&!document.activeElement.closest('form'))render();
+}
+
+/* ========== TEMA ========== */
+function theme(){
+  const p=me()?.palette||db.cfg.palette,s=document.documentElement.style,u=me();
+  const bad=!!u&&missing(u).length>0;
+  document.body.classList.toggle('incomplete',bad);
+  ['--bg','--card','--navy','--accent'].forEach((v,i)=>bad?s.removeProperty(v):s.setProperty(v,p[i]));
+}
+
+/* ========== TELAS ========== */
+let authTab='login';
+const perfilFields=(u={})=>`
+  <label>Perfil</label><select name="perfil"><option value="">Selecione...</option>${PERFIS.map(p=>`<option ${u.perfil===p?'selected':''}>${p}</option>`).join('')}</select>
+  <div class="outro" ${u.perfil==='Outro'?'':'hidden'}><label>Qual?</label><input name="outro" maxlength="40" value="${esc(u.outro)}"></div>`;
+const personFields=(u={})=>`
+  <label>Nome</label><input name="nome" maxlength="60" value="${esc(u.nome)}">
+  <label>E-mail</label><input name="email" type="email" required value="${esc(u.email)}">
+  <label>Número de telefone (com DDD)</label><input name="telefone" type="tel" inputmode="numeric" placeholder="(11) 91234-5678" value="${esc(u.telefone)}">
+  <label>Data de nascimento</label><input name="nascimento" type="date" min="1900-01-01" max="${today()}" value="${esc(u.nascimento)}">
+  ${perfilFields(u)}`;
+
+function loginView(){return`<div class="login"><div class="card">
+  <div class="logo">🛒 ${esc(db.cfg.nome)}</div><p class="mut center">${esc(db.cfg.banner)}</p>
+  <div class="tabs"><button class="btn ghost ${authTab==='login'?'on':''}" data-act="authTab" data-id="login">Entrar</button><button class="btn ghost ${authTab==='reg'?'on':''}" data-act="authTab" data-id="reg">Criar conta</button></div>
+  ${authTab==='login'?`<form data-form="login"><label>E-mail</label><input name="email" type="email" required autocomplete="username">
+    <label>Senha</label><input name="senha" type="password" required autocomplete="current-password"><button class="btn full">Entrar</button></form>`
+  :`<form data-form="register">${personFields()}<label>Senha (mínimo 6)</label><input name="senha" type="password" minlength="6" required autocomplete="new-password">
+    <p class="mut" style="margin-top:8px">Só dá para comprar com os 5 dados completos.</p><button class="btn full">Cadastrar</button></form>`}
+</div></div>`}
+
+function alertBox(u){
+  const m=missing(u);if(!m.length)return'';
+  return`<div class="alert"><b>⚠️ Cadastro incompleto: ${done(u)}/5 informações</b><div>Falta informar: ${esc(m.join(', '))}. Compras bloqueadas.</div>
+  <div class="bar"><i style="width:${done(u)*20}%"></i></div><button class="btn sm" data-act="go" data-id="perfil">Completar agora</button></div>`;
+}
+function popup(){
+  const u=me(),m=missing(u);if(!m.length)return;
+  openModal(`<h3>🔔 Falta completar seu cadastro</h3><p><b>${done(u)}/5 informações cadastrais</b></p><div class="bar"><i style="width:${done(u)*20}%"></i></div>
+  ${m.map((x,i)=>`<p>❌ Falta informar: <b>${esc(x)}</b> (${done(u)+i+1}/5)</p>`).join('')}
+  <div class="row" style="margin-top:16px"><button class="btn ghost" data-act="close">Depois</button><button class="btn" data-act="go" data-id="perfil">Completar agora</button></div>`);
+}
+const openModal=h=>{$('#modal').innerHTML=`<div class="overlay"><div class="card" role="dialog" aria-modal="true">${h}</div></div>`};
+const closeModal=()=>{$('#modal').innerHTML=''};
+
+const views={
+loja:()=>`<h2>Produtos</h2><div class="grid">${db.products.map(p=>`<div class="card"><div class="emoji">${esc(p.emoji)}</div><h3>${esc(p.nome)}</h3><p class="mut">${esc(p.desc)}</p>
+  <p class="price">${money(p.preco)}</p><p class="mut">Estoque: ${p.estoque}</p><button class="btn full" data-act="add" data-id="${p.id}" ${p.estoque<1?'disabled':''}>${p.estoque<1?'Esgotado':'Adicionar'}</button></div>`).join('')||'<p>Nenhum produto.</p>'}</div>`,
+carrinho:()=>{const items=cartItems();return`<h2>Carrinho</h2><div class="card">${items.length?items.map(i=>`<div class="row" style="margin-bottom:10px"><span>${esc(i.emoji)} ${esc(i.nome)} × ${i.qtd}</span><span>${money(i.preco*i.qtd)} <button class="btn sm ghost" data-act="rem" data-id="${i.id}">−</button> <button class="btn sm ghost" data-act="add" data-id="${i.id}">+</button></span></div>`).join('')+
+  `<p class="price">Total: ${money(total(items))}</p><form data-form="buy"><label>Pagamento (fictício)</label><select name="pag"><option>Pix</option><option>Cartão</option><option>Boleto</option></select><button class="btn full">Finalizar compra</button></form>`:'<p>Seu carrinho está vazio.</p>'}</div>`},
+pedidos:()=>`<h2>Meus pedidos</h2>${ordersTable(db.orders.filter(o=>o.userId===session),false)}`,
+perfil:()=>{const u=me();return`<h2>Meu cadastro (${done(u)}/5)</h2><form class="card" data-form="profile">${personFields(u)}<button class="btn full">Salvar cadastro</button></form>`},
+config:()=>{const u=me(),p=u.palette||db.cfg.palette;return`<h2>Configurações</h2><div class="stack">
+  <div class="card"><h3>Paleta de cores</h3>${missing(u).length?'<p class="mut">A paleta escolhida volta a aparecer quando o cadastro estiver completo (enquanto isso, fica vermelho).</p>':''}
+  <div class="tabs">${Object.entries(PALETTES).map(([n,c])=>`<button class="btn" style="background:linear-gradient(135deg,${c[0]},${c[2]},${c[3]})" data-act="palette" data-id="${n}">${n}</button>`).join('')}</div>
+  <form data-form="colors"><div class="two">${['Fundo','Cartões','Secundária','Destaque'].map((n,i)=>`<div><label>${n}</label><input type="color" name="c${i}" value="${p[i]}"></div>`).join('')}</div>
+  <button class="btn full">Aplicar minhas cores</button></form><button class="btn ghost full" data-act="paletteReset">Voltar ao padrão da loja</button></div>
+  <form class="card" data-form="pass"><h3>Trocar senha</h3><label>Senha atual</label><input type="password" name="old" required><label>Nova senha</label><input type="password" name="nova" minlength="6" required><button class="btn full">Trocar</button></form></div>`},
+admin:()=>`<h2>Administração</h2><div class="tabs">${[['webhook','🔗 Webhook'],['produtos','📦 Produtos'],['usuarios','👥 Usuários'],['vendas','💰 Vendas'],['loja','🎨 Loja']].map(([k,n])=>`<button class="btn ghost ${adm===k?'on':''}" data-act="adm" data-id="${k}">${n}</button>`).join('')}</div>${admin[adm]()}`
+};
+
+function ordersTable(list,edit){
+  if(!list.length)return'<div class="card">Nenhum pedido ainda.</div>';
+  return`<div class="card scroll"><table><tr><th>#</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Status</th>${edit?'<th></th>':''}</tr>${list.map(o=>`<tr><td>${o.id}<br><span class="mut">${esc(o.data)}</span></td><td>${esc(o.cliente)}</td><td>${o.itens.map(i=>esc(i.nome)+' ×'+i.qtd).join('<br>')}</td><td>${money(o.total)}<br><span class="mut">${esc(o.pag)}</span></td>
+  <td>${edit?`<select data-status="${o.id}">${['Pago','Enviado','Entregue','Cancelado'].map(s=>`<option ${o.status===s?'selected':''}>${s}</option>`).join('')}</select>`:esc(o.status)}</td>${edit?`<td><button class="btn sm danger" data-act="delOrder" data-id="${o.id}">Excluir</button></td>`:''}</tr>`).join('')}</table></div>`;
+}
+
+const admin={
+webhook:()=>{const c=db.cfg;return`<div class="stack"><form class="card" data-form="hook"><h3>Conectar ao n8n</h3>
+  <label>URL do webhook (POST)</label><input name="url" type="url" placeholder="https://SEU-N8N/webhook-test/loja" value="${esc(c.url)}">
+  <div class="two"><div><label>Autenticação</label><select name="auth">${[['none','Nenhuma'],['basic','Basic Auth'],['header','Header Auth']].map(([v,n])=>`<option value="${v}" ${c.auth===v?'selected':''}>${n}</option>`).join('')}</select></div>
+  <div><label>Usuário / nome do header</label><input name="authName" value="${esc(c.authName)}"></div><div><label>Senha / valor do header</label><input name="authValue" type="password" value="${esc(c.authValue)}"></div></div>
+  <label>Eventos enviados</label>${Object.keys(c.events).map(e=>`<label><input type="checkbox" name="ev" value="${e}" ${c.events[e]?'checked':''}> ${e}</label>`).join('')}
+  <div class="row" style="margin-top:14px"><button class="btn">Salvar</button><button type="button" class="btn ghost" data-act="test">Enviar teste</button></div></form>
+  <div class="card"><h3>Como testar</h3><p class="mut">1. No n8n, crie um nó <b>Webhook</b> com método POST.<br>2. Copie a <b>Test URL</b>, cole acima e salve.<br>3. No n8n, clique em "Listen for test event" e depois aqui em "Enviar teste".<br>4. Para uso contínuo, ative o workflow e use a <b>Production URL</b>.<br>5. Se falhar por CORS, confira no nó Webhook a opção "Allowed Origins (CORS)".</p></div>
+  <div class="card"><div class="row"><h3>Histórico de envios</h3><button class="btn sm ghost" data-act="clearLogs">Limpar</button></div>
+  ${db.logs.map(l=>`<details style="margin-top:8px"><summary>${esc(l.hora)} · ${esc(l.evento)} · <b>${esc(l.status)}</b></summary><pre>${esc(JSON.stringify(l.payload,null,2))}</pre><p class="mut">Resposta:</p><pre>${esc(l.resposta)}</pre></details>`).join('')||'<p class="mut">Nada enviado ainda.</p>'}</div></div>`},
+produtos:()=>`<button class="btn" data-act="editProduct" data-id="0">+ Novo produto</button><div class="card scroll" style="margin-top:12px"><table><tr><th>Produto</th><th>Preço</th><th>Estoque</th><th></th></tr>${db.products.map(p=>`<tr><td>${esc(p.emoji)} ${esc(p.nome)}</td><td>${money(p.preco)}</td><td>${p.estoque}</td><td><button class="btn sm" data-act="editProduct" data-id="${p.id}">Editar</button> <button class="btn sm danger" data-act="delProduct" data-id="${p.id}">Excluir</button></td></tr>`).join('')}</table></div>`,
+usuarios:()=>`<div class="card scroll"><table><tr><th>Usuário</th><th>Cadastro</th><th>Tipo</th><th></th></tr>${db.users.map(u=>`<tr><td>${esc(u.nome||'(sem nome)')}<br><span class="mut">${esc(u.email)}</span></td><td>${done(u)}/5<br><span class="mut">${esc(missing(u).join(', '))}</span></td><td>${u.admin?'Admin':'Membro'}</td><td><button class="btn sm" data-act="editUser" data-id="${u.id}">Editar</button> <button class="btn sm danger" data-act="delUser" data-id="${u.id}">Excluir</button></td></tr>`).join('')}</table></div>`,
+vendas:()=>{const v=db.orders.filter(o=>o.status!=='Cancelado');return`<div class="grid" style="margin-bottom:12px"><div class="card">Faturamento fictício<p class="price">${money(total(v.map(o=>({preco:o.total,qtd:1}))))}</p></div><div class="card">Pedidos válidos<p class="price">${v.length}</p></div><div class="card">Usuários<p class="price">${db.users.length}</p></div></div>${ordersTable(db.orders,true)}`},
+loja:()=>`<div class="stack"><form class="card" data-form="store"><h3>Aparência e textos</h3><label>Nome da loja</label><input name="nome" required value="${esc(db.cfg.nome)}"><label>Frase de destaque</label><input name="banner" value="${esc(db.cfg.banner)}">
+  <label>Paleta padrão da loja</label><select name="pal">${Object.keys(PALETTES).map(n=>`<option ${String(PALETTES[n])===String(db.cfg.palette)?'selected':''}>${n}</option>`).join('')}</select><button class="btn full">Salvar</button></form>
+  <div class="card"><h3>Dados</h3><div class="row"><button class="btn" data-act="export">Exportar JSON</button><button class="btn danger" data-act="reset">Restaurar tudo</button></div></div></div>`
+};
+
+function render(){
+  theme();
+  const u=me();
+  document.title=db.cfg.nome;
+  if(!u){session=null;$('#app').innerHTML=loginView();return}
+  if(view==='admin'&&!u.admin)view='loja';
+  const n=Object.values(cart).reduce((a,b)=>a+b,0);
+  const nav=[['loja','Loja'],['carrinho',`Carrinho (${n})`],['pedidos','Pedidos'],['perfil','Cadastro'],['config','Configurações'],...(u.admin?[['admin','⚙️ Administração']]:[])];
+  $('#app').innerHTML=`<header><b>🛒 ${esc(db.cfg.nome)}</b>${nav.map(([k,t])=>`<button class="btn sm ghost ${view===k?'on':''}" data-act="go" data-id="${k}">${t}</button>`).join('')}<button class="btn sm danger" data-act="logout">Sair</button></header>
+  <main>${alertBox(u)}${view==='loja'?`<p class="mut">${esc(db.cfg.banner)}</p>`:''}${views[view]()}</main>`;
+}
+
+/* ========== AÇÕES ========== */
+const cartItems=()=>Object.entries(cart).map(([id,qtd])=>{const p=db.products.find(x=>x.id===+id);return p&&{...p,qtd}}).filter(Boolean);
+const total=items=>Math.round(items.reduce((s,i)=>s+i.preco*i.qtd,0)*100)/100;
+function enter(u){session=u.id;view='loja';cart={};save();render();popup()}
+
+const actions={
+  authTab:id=>{authTab=id;render()},
+  go:id=>{view=id;closeModal();render();scrollTo(0,0)},
+  adm:id=>{adm=id;render()},
+  close:closeModal,
+  logout:()=>{session=null;cart={};authTab='login';closeModal();save();render()},
+  add:id=>{const p=db.products.find(x=>x.id===+id);if(!p)return;if((cart[id]||0)>=p.estoque)return toast('Sem mais estoque.',true);cart[id]=(cart[id]||0)+1;render();toast(p.nome+' no carrinho')},
+  rem:id=>{if(--cart[id]<1)delete cart[id];render()},
+  palette:n=>{me().palette=PALETTES[n];save();render()},
+  paletteReset:()=>{me().palette=null;save();render()},
+  test:()=>hook('teste',{mensagem:'Olá, n8n!',por:me().email},true),
+  clearLogs:()=>{db.logs=[];save();render()},
+  delOrder:id=>{if(confirm('Excluir pedido?')){db.orders=db.orders.filter(o=>o.id!==+id);save();render()}},
+  delProduct:id=>{if(confirm('Excluir produto?')){db.products=db.products.filter(p=>p.id!==+id);delete cart[id];save();render()}},
+  delUser:id=>{if(+id===session)return toast('Você não pode excluir a própria conta.',true);if(confirm('Excluir usuário?')){db.users=db.users.filter(u=>u.id!==+id);save();render()}},
+  editProduct:id=>{const p=db.products.find(x=>x.id===+id)||{id:0,emoji:'🎁',nome:'',desc:'',preco:'',estoque:10};
+    openModal(`<h3>Produto</h3><form data-form="product"><input type="hidden" name="id" value="${p.id}"><label>Emoji</label><input name="emoji" maxlength="4" value="${esc(p.emoji)}"><label>Nome</label><input name="nome" required value="${esc(p.nome)}"><label>Descrição</label><input name="desc" value="${esc(p.desc)}">
+    <label>Preço</label><input name="preco" type="number" step="0.01" min="0" required value="${p.preco}"><label>Estoque</label><input name="estoque" type="number" min="0" step="1" required value="${p.estoque}"><button class="btn full">Salvar</button></form><button class="btn ghost full" data-act="close">Cancelar</button>`)},
+  editUser:id=>{const u=db.users.find(x=>x.id===+id);
+    openModal(`<h3>Editar usuário</h3><form data-form="user"><input type="hidden" name="id" value="${u.id}">${personFields(u)}<label>Nova senha (vazio = manter)</label><input name="senha" type="password" minlength="6"><label><input type="checkbox" name="admin" ${u.admin?'checked':''}> Administrador</label><button class="btn full">Salvar</button></form><button class="btn ghost full" data-act="close">Cancelar</button>`)},
+  export:()=>{const data={...db,users:db.users.map(({senha,...u})=>u),cfg:{...db.cfg,authValue:''},logs:[]};
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='loja-dados.json';a.click()},
+  reset:()=>{if(confirm('Apagar tudo e voltar ao início?')){db=seed();actions.logout()}}
+};
+
+function readPerson(f){
+  return{nome:f.nome.trim(),email:f.email.trim().toLowerCase(),telefone:f.telefone.trim(),nascimento:f.nascimento,perfil:f.perfil,outro:f.perfil==='Outro'?f.outro.trim():''};
+}
+function validPerson(p,id){
+  if(db.users.some(u=>u.email===p.email&&u.id!==id))return toast('Esse e-mail já está cadastrado.',true),false;
+  if(p.telefone&&!filled(p,'telefone'))return toast('Telefone deve ter DDD + número (10 ou 11 dígitos).',true),false;
+  if(p.nascimento&&!filled(p,'nascimento'))return toast('Data de nascimento inválida.',true),false;
+  return true;
+}
+
+const forms={
+  login:f=>{const u=db.users.find(x=>x.email===f.email.trim().toLowerCase()&&x.senha===f.senha);if(!u)return toast('E-mail ou senha incorretos.',true);enter(u);hook('usuario.login',publicUser(u))},
+  register:f=>{const p=readPerson(f);if(!validPerson(p,0))return;const u={id:nextId(db.users),...p,senha:f.senha,admin:false,palette:null};db.users.push(u);enter(u);toast('Conta criada!');hook('usuario.cadastrado',{...publicUser(u),cadastroCompleto:!missing(u).length})},
+  profile:f=>{const u=me(),p=readPerson(f);if(!validPerson(p,u.id))return;Object.assign(u,p);save();render();const m=missing(u);m.length?popup():toast('Cadastro completo! 5/5 ✅');hook('perfil.atualizado',{...publicUser(u),cadastroCompleto:!m.length})},
+  buy:f=>{const u=me();if(missing(u).length){popup();return}
+    const items=cartItems();if(!items.length)return;
+    if(items.some(i=>i.qtd>db.products.find(p=>p.id===i.id).estoque))return toast('Estoque mudou. Ajuste o carrinho.',true);
+    items.forEach(i=>db.products.find(p=>p.id===i.id).estoque-=i.qtd);
+    const o={id:nextId(db.orders),userId:u.id,cliente:u.nome,data:new Date().toLocaleString('pt-BR'),pag:f.pag,status:'Pago',total:total(items),itens:items.map(i=>({id:i.id,nome:i.nome,qtd:i.qtd,preco:i.preco}))};
+    db.orders.unshift(o);cart={};view='pedidos';save();render();toast('Compra fictícia aprovada! 🎉');hook('compra.criada',{pedido:o,cliente:publicUser(u)})},
+  colors:f=>{me().palette=[f.c0,f.c1,f.c2,f.c3];save();render();toast('Cores salvas.')},
+  pass:f=>{const u=me();if(f.old!==u.senha)return toast('Senha atual incorreta.',true);u.senha=f.nova;save();render();toast('Senha alterada.')},
+  hook:(f,el)=>{const c=db.cfg;Object.assign(c,{url:f.url.trim(),auth:f.auth,authName:f.authName.trim(),authValue:f.authValue});
+    const on=new FormData(el).getAll('ev');Object.keys(c.events).forEach(e=>c.events[e]=on.includes(e));save();render();toast('Webhook salvo.')},
+  product:f=>{const id=+f.id,p={id:id||nextId(db.products),emoji:f.emoji||'🎁',nome:f.nome.trim(),desc:f.desc,preco:+f.preco,estoque:Math.floor(+f.estoque)};
+    id?db.products=db.products.map(x=>x.id===id?p:x):db.products.push(p);save();closeModal();render()},
+  user:(f,el)=>{const u=db.users.find(x=>x.id===+f.id),p=readPerson(f),isAdm=el.admin.checked;
+    if(!validPerson(p,u.id))return;
+    if(u.id===session&&!isAdm)return toast('Você não pode tirar o seu próprio acesso de admin.',true);
+    Object.assign(u,p,{admin:isAdm});if(f.senha)u.senha=f.senha;save();closeModal();render();toast('Usuário salvo.')},
+  store:f=>{Object.assign(db.cfg,{nome:f.nome.trim(),banner:f.banner,palette:PALETTES[f.pal]});save();render();toast('Loja atualizada.')}
+};
+/* ações e formulários que só admin pode usar */
+const ADMIN_ONLY=['test','clearLogs','delOrder','delProduct','delUser','editProduct','editUser','export','reset','adm','hook','product','user','store'];
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;if(ADMIN_ONLY.includes(a)&&!me()?.admin)return;actions[a](b.dataset.id)});
+document.addEventListener('submit',e=>{e.preventDefault();const el=e.target,a=el.dataset.form;if(ADMIN_ONLY.includes(a)&&!me()?.admin)return;forms[a](Object.fromEntries(new FormData(el)),el)});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.name==='perfil')t.closest('form').querySelector('.outro').hidden=t.value!=='Outro';
+  if(t.dataset.status&&me()?.admin){const o=db.orders.find(x=>x.id===+t.dataset.status);
+    if(o.status==='Cancelado'){render();return toast('Pedido cancelado não pode ser reaberto.',true)}
+    if(t.value==='Cancelado')o.itens.forEach(i=>{const p=db.products.find(x=>x.id===i.id);if(p)p.estoque+=i.qtd});
+    o.status=t.value;save();render();hook('compra.status',{pedidoId:o.id,status:o.status,cliente:o.cliente})}
+});
+document.addEventListener('input',e=>{if(e.target.name!=='telefone')return;
+  const d=e.target.value.replace(/\D/g,'').slice(0,11),cut=d.length>10?7:6;
+  e.target.value=d.length>cut?`(${d.slice(0,2)}) ${d.slice(2,cut)}-${d.slice(cut)}`:d.length>2?`(${d.slice(0,2)}) ${d.slice(2)}`:d});
+
+/* ========== FUNDO ANIMADO ========== */
+(function(){
+  const cv=$('#fx'),x=cv.getContext('2d');if(!x)return;
+  let W,H;const size=()=>{W=cv.width=innerWidth;H=cv.height=innerHeight};size();addEventListener('resize',size);
+  const pts=Array.from({length:70},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.4,vy:(Math.random()-.5)*.4}));
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  (function draw(){
+    const c=getComputedStyle(document.body).getPropertyValue('--accent').trim();
+    x.clearRect(0,0,W,H);x.fillStyle=x.strokeStyle=c;
+    pts.forEach((p,i)=>{p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>W)p.vx*=-1;if(p.y<0||p.y>H)p.vy*=-1;
+      x.globalAlpha=.8;x.beginPath();x.arc(p.x,p.y,1.8,0,7);x.fill();
+      for(const q of pts.slice(i+1)){const d=Math.hypot(p.x-q.x,p.y-q.y);if(d<120){x.globalAlpha=(1-d/120)*.35;x.beginPath();x.moveTo(p.x,p.y);x.lineTo(q.x,q.y);x.stroke()}}});
+    if(!still)requestAnimationFrame(draw);
+  })();
+})();
+
+render();
+if(me())popup();
+</script>
+</body>
+</html>
