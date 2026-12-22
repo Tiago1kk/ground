@@ -588,13 +588,20 @@
     <div id="testProductInfo" class="card" style="margin:10px 0;padding:10px"></div>
     <div class="two"><div><label>Quantidade</label><input name="qtd" type="number" min="1" value="1" required></div>
     <div><label>Pagamento (fictício)</label><select name="pag"><option>Pix</option><option>Cartão</option><option>Boleto</option></select></div></div>
-    <label>Telefone para o teste</label>
-    <select name="telModo"><option value="meu">Usar meu número (${esc(u.telefone || 'não cadastrado')})</option><option value="outro">Digitar outro número</option></select>
-    <div id="testTelBox" hidden><label>Número (com DDD)</label><div class="row"><input name="telefone" type="tel" inputmode="numeric" placeholder="(11) 91234-5678" style="flex:1"><button type="button" class="btn sm ghost" id="btnVerifyTel">Verificar número</button></div><p id="testTelMsg" class="mut" style="margin:4px 0 0"></p></div>
+    <label>Cliente da simulação</label>
+    <select name="telModo"><option value="meu">Usar meus dados (${esc(u.nome || u.email)} · ${esc(u.telefone || 'sem telefone')})</option><option value="outro">Simular outro cliente (editar dados)</option></select>
+    <div id="testTelBox" hidden>
+      <label>Nome do cliente</label><input name="nome" maxlength="60" placeholder="Ex.: Maria Silva" value="${esc(u.nome)}">
+      <label>E-mail</label><input name="email" type="email" placeholder="cliente@email.com" value="${esc(u.email)}">
+      <label>Número de telefone (com DDD)</label><div class="row"><input name="telefone" type="tel" inputmode="numeric" placeholder="(11) 91234-5678" style="flex:1"><button type="button" class="btn sm ghost" id="btnVerifyTel">Verificar número</button></div><p id="testTelMsg" class="mut" style="margin:4px 0 0"></p>
+      <label>Data de nascimento</label><input name="nascimento" type="date" min="1900-01-01" max="${today()}" value="${esc(u.nascimento)}">
+      ${perfilFields({ perfil: 'Comprador' })}
+    </div>
     <p class="price" id="testTotal" style="margin:10px 0"></p>
     <button class="btn full">Enviar simulação para o Webhook</button></form><button class="btn ghost full" data-act="close">Cancelar</button>`);
                 const sel = $('#modal select[name="productId"]'), qtdEl = $('#modal input[name="qtd"]'), modoEl = $('#modal select[name="telModo"]'), telBox = $('#testTelBox'), telEl = $('#modal input[name="telefone"]'), telMsg = $('#testTelMsg');
-                modoEl.addEventListener('change', () => { telBox.hidden = modoEl.value !== 'outro'; telMsg.textContent = '' });
+                const toggleModo = () => { const hide = modoEl.value !== 'outro'; telBox.hidden = hide; telBox.querySelectorAll('input,select').forEach(i => i.disabled = hide); telMsg.textContent = '' };
+                modoEl.addEventListener('change', toggleModo); toggleModo();
                 $('#btnVerifyTel').addEventListener('click', () => {
                     if (validTel(telEl.value)) { telMsg.textContent = '✅ Número válido para teste.'; telMsg.style.color = '#18a873' }
                     else { telMsg.textContent = '❌ Tente um número válido'; telMsg.style.color = '#ef4444'; toast('Tente um número válido', true) }
@@ -701,12 +708,14 @@
             testBuy: f => {
                 const p = db.products.find(x => x.id === +f.productId);
                 if (!p) return toast('Produto não encontrado.', true);
-                const u = me(), tel = f.telModo === 'outro' ? f.telefone.trim() : u.telefone;
+                const u = me(), outro = f.telModo === 'outro';
+                const tel = outro ? f.telefone.trim() : u.telefone;
                 if (!validTel(tel)) return toast('Tente um número válido', true);
+                const cliente = outro ? { id: 0, nome: (f.nome || '').trim() || 'Cliente Simulado', email: (f.email || '').trim().toLowerCase() || u.email, telefone: tel, nascimento: f.nascimento || u.nascimento, perfil: (f.perfil === 'Outro' ? (f.outro || '').trim() : f.perfil) || 'Comprador', admin: false } : publicUser(u);
                 const qtd = Math.max(1, Math.floor(+f.qtd || 1)), totalSim = Math.round(p.preco * qtd * 100) / 100;
-                const pedido = { id: 0, userId: u.id, cliente: u.nome || u.email, data: new Date().toLocaleString('pt-BR'), pag: f.pag || 'Pix', status: 'Pago', total: totalSim, simulacao: true, itens: [{ id: p.id, emoji: p.emoji, nome: p.nome, desc: p.desc, preco: p.preco, estoque: p.estoque, qtd }] };
+                const pedido = { id: 0, userId: cliente.id, cliente: cliente.nome || cliente.email, data: new Date().toLocaleString('pt-BR'), pag: f.pag || 'Pix', status: 'Pago', total: totalSim, simulacao: true, itens: [{ id: p.id, emoji: p.emoji, nome: p.nome, desc: p.desc, preco: p.preco, estoque: p.estoque, qtd }] };
                 closeModal();
-                hook('compra.criada', { pedido, cliente: { ...publicUser(u), telefone: tel } }, true);
+                hook('compra.criada', { pedido, cliente }, true);
             }
         };
         /* ações e formulários que só admin pode usar */
