@@ -778,7 +778,7 @@
                 if (u.id === session && !isAdm) return toast('Você não pode tirar o seu próprio acesso de admin.', true);
                 Object.assign(u, p, { admin: isAdm }); if (f.senha) u.senha = f.senha; save(); closeModal(); render(); toast('Usuário salvo.')
             },
-            store: f => { Object.assign(db.cfg, { nome: f.nome.trim(), logo: (f.logo || '').trim(), favicon: (f.favicon || '').trim(), banner: f.banner, palette: PALETTES[f.pal] }); save(); render(); toast('Loja atualizada.') },
+            store: f => { const pal = PALETTES[f.pal]; if (String(db.cfg.palette) !== String(pal)) db.users.forEach(u => u.palette = null); Object.assign(db.cfg, { nome: f.nome.trim(), logo: (f.logo || '').trim(), favicon: (f.favicon || '').trim(), banner: f.banner, palette: pal }); save(); render(); toast('Loja atualizada.') },
             newAdmin: f => {
                 const email = f.email.trim().toLowerCase();
                 if (!/^\S+@\S+\.\S+$/.test(email)) return toast('E-mail inválido.', true);
